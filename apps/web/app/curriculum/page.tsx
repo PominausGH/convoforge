@@ -96,12 +96,17 @@ const TRACK_META: Record<string, { label: string; author: string; description: s
         author: 'Debra Fine',
         description: 'Practical small-talk mechanics — opening, joining a group, staying in it, following up afterward — built for people who find groups draining rather than energizing.',
     },
+    new_friends: {
+        label: 'Meeting People at Any Age',
+        author: 'Applied practice',
+        description: 'Joining clubs, classes, and volunteering, and turning group acquaintances into friends. Paths for later in life and for starting out.',
+    },
 }
 
 const TRACK_ORDER = [
     'carnegie', 'voss', 'cialdini', 'nvc', 'active_listening', 'storytelling', 'rhetoric',
     'fisher_ury', 'crucial_conversations', 'duarte', 'lencioni',
-    'kahneman', 'cuddy', 'peterson', 'real_world', 'small_talk',
+    'kahneman', 'cuddy', 'peterson', 'real_world', 'small_talk', 'new_friends',
 ]
 
 export default function CurriculumPage() {
