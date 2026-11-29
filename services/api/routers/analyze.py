@@ -1,16 +1,56 @@
+import asyncio
+import html
 import json
+import logging
 import os
+import time
 from typing import Optional
 
+import sentry_sdk
 from anthropic import AsyncAnthropic
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from mailer import FROM_EMAIL, send_email
 from utils.transcript import analyze_transcript
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-ANTHROPIC_MODEL = "claude-sonnet-4-20250514"
+ANTHROPIC_MODEL = "claude-sonnet-5-5"
+
+ALERT_EMAIL = os.getenv("ALERT_EMAIL", "").strip() or FROM_EMAIL
+ALERT_INTERVAL_SECONDS = 6 * 3600
+_last_alert_at: Optional[float] = None
+_alert_tasks: set = set()
+
+
+def _report_llm_failure(kind: str, exc: Exception) -> None:
+    """Make an LLM failure visible, since the user-facing flow degrades silently.
+
+    Logs and reports to Sentry every time; emails ALERT_EMAIL at most once per
+    ALERT_INTERVAL_SECONDS, in the background so the session isn't delayed.
+    """
+    global _last_alert_at
+    logger.error("[analyze] %s call failed (model=%s): %s", kind, ANTHROPIC_MODEL, exc)
+    sentry_sdk.capture_exception(exc)
+
+    now = time.monotonic()
+    if _last_alert_at is not None and now - _last_alert_at < ALERT_INTERVAL_SECONDS:
+        return
+    _last_alert_at = now
+    # Exception type only: parse errors can quote model output about a user's transcript.
+    body = (
+        f"<p>{html.escape(kind)} analysis failed with {type(exc).__name__} "
+        f"(model {html.escape(ANTHROPIC_MODEL)}). Users are getting fallback feedback. "
+        "Details are in the cf_api logs.</p>"
+    )
+    task = asyncio.create_task(
+        send_email(ALERT_EMAIL, "ConvoForge alert: AI feedback is failing", body)
+    )
+    _alert_tasks.add(task)
+    task.add_done_callback(_alert_tasks.discard)
 
 CARNEGIE_SYSTEM_PROMPT = """You are a Carnegie 2026 communication coach analyzing a practice session.
 Return JSON only, no preamble. Schema:
@@ -177,11 +217,16 @@ def _extract_json(text: str) -> dict:
 async def _call_claude(client: AsyncAnthropic, system: str, user_payload: dict) -> dict:
     msg = await client.messages.create(
         model=ANTHROPIC_MODEL,
-        max_tokens=600,
+        # Thinking is on by default and counts toward max_tokens, so leave room
+        # for it; low effort keeps it short for this scoring task.
+        max_tokens=8000,
+        output_config={"effort": "low"},
         system=system,
         messages=[{"role": "user", "content": json.dumps(user_payload)}],
     )
-    text = "".join(block.text for block in msg.content if hasattr(block, "text"))
+    if msg.stop_reason in ("refusal", "max_tokens"):
+        raise ValueError(f"Unusable response, stop_reason={msg.stop_reason}")
+    text = "".join(block.text for block in msg.content if block.type == "text")
     return _extract_json(text)
 
 
@@ -217,7 +262,7 @@ async def analyze_session(data: MultimodalData):
         # Don't 502 the whole session over an LLM blip — fall back to mock so the
         # user still gets a forge score and the front-end flow completes.
         kind = "Story" if is_story else "Listening" if is_listening else "Carnegie"
-        print(f"[analyze] {kind} call failed, using mock: {exc}")
+        _report_llm_failure(kind, exc)
         return _mock_feedback(verbal, data.visual, data.tier, data.track)
 
     carnegie_block = result.get("carnegie", {})
@@ -237,7 +282,8 @@ async def analyze_session(data: MultimodalData):
                     "coaching_note": sincerity.get("coaching_note"),
                 }
             )
-        except Exception:
+        except Exception as exc:
+            _report_llm_failure("Sincerity", exc)
             carnegie_block["sincerity_score"] = None
 
     return FeedbackResponse(
