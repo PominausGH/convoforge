@@ -89,7 +89,7 @@ through a Carnegie-grounded micro-lesson, then coaches them live via three paral
 | Avatar           | VoxCPM2 Conversational AI (low-cost streaming TTS)    |
 | Speech Analysis  | Deepgram Nova-3 streaming STT + custom filler/hedge   |
 | Vision           | MediaPipe FaceMesh + PoseDetection (WASM, on-device)  |
-| LLM Backend      | Anthropic claude-sonnet-4-20250514 via API            |
+| LLM Backend      | Anthropic claude-sonnet-5-5 via API            |
 | API Backend      | FastAPI (Python) + Uvicorn on Docker                  |
 | Primary DB       | PostgreSQL (postgres-main, existing VPS)              |
 | Vector Store     | pgvector extension on postgres-main                   |
