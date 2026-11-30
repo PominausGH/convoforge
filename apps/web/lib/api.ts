@@ -80,6 +80,8 @@ export type FeedbackResponse = {
   top_insight: string
   next_session_focus: string
   rewrite_example?: string | null
+  /** false when the AI analysis failed: score is 0 and must not be shown. */
+  analysis_available?: boolean
 }
 
 export async function analyzeSession(payload: {

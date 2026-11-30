@@ -25,11 +25,12 @@ interface ListeningFeedback {
 }
 
 interface ScoreCardProps {
-    score: number;
+    /** null when the session couldn't be scored. */
+    score: number | null;
     streak?: number | null;
     tier?: 'free' | 'pro';
-    verbal: { filler_rate: number; wpm: number; hedging_count: number };
-    visual: { eye_contact_pct: number; smile_frequency: number };
+    verbal: { filler_rate?: number; wpm?: number; hedging_count?: number };
+    visual: { eye_contact_pct?: number; smile_frequency?: number };
     insight: string;
     story?: StoryFeedback;
     listening?: ListeningFeedback;
@@ -54,6 +55,7 @@ export default function ScoreCard({
     const [shareState, setShareState] = useState<'idle' | 'copied' | 'shared' | 'error'>('idle');
     const [email, setEmail] = useState('');
     const [emailState, setEmailState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+    const scored = score !== null;
     const shareText = `I scored ${score} on my Daily Forge 🔥 #ConvoForge`;
 
     const saveEmail = async (e: React.FormEvent) => {
@@ -105,7 +107,11 @@ export default function ScoreCard({
             <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-8 max-w-md w-full shadow-2xl">
                 <div className="text-center mb-8">
                     <h2 className="text-zinc-500 text-sm font-bold uppercase tracking-[0.2em] mb-2">Forge Score</h2>
-                    <div className="text-7xl font-black text-white">{score}</div>
+                    {scored ? (
+                        <div className="text-7xl font-black text-white">{score}</div>
+                    ) : (
+                        <div className="text-2xl font-bold text-zinc-300">Not scored</div>
+                    )}
                     {streak != null && (
                         <div className="mt-2 text-orange-400 text-sm font-semibold">
                             🔥 {streak}-day streak
@@ -114,13 +120,13 @@ export default function ScoreCard({
                 </div>
 
                 <div className="grid grid-cols-2 gap-4 mb-8">
-                    <Metric label="Fillers" value={`${verbal.filler_rate.toFixed(1)}%`} />
-                    <Metric label="Eye Contact" value={`${visual.eye_contact_pct}%`} />
-                    <Metric label="WPM" value={`${verbal.wpm}`} />
-                    <Metric label="Smile Rate" value={visual.smile_frequency.toFixed(2)} />
+                    <Metric label="Fillers" value={verbal.filler_rate != null ? `${verbal.filler_rate.toFixed(1)}%` : '–'} />
+                    <Metric label="Eye Contact" value={visual.eye_contact_pct != null ? `${visual.eye_contact_pct}%` : '–'} />
+                    <Metric label="WPM" value={verbal.wpm != null ? `${verbal.wpm}` : '–'} />
+                    <Metric label="Smile Rate" value={visual.smile_frequency != null ? visual.smile_frequency.toFixed(2) : '–'} />
                 </div>
 
-                {story && (
+                {scored && story && (
                     <div className="mb-8">
                         <div className="grid grid-cols-3 gap-3 mb-3">
                             {story.hook_quality != null && (
@@ -149,7 +155,7 @@ export default function ScoreCard({
                     </div>
                 )}
 
-                {listening && (
+                {scored && listening && (
                     <div className="mb-8">
                         <div className="grid grid-cols-3 gap-3 mb-3">
                             {listening.accuracy_score != null && (
@@ -193,7 +199,9 @@ export default function ScoreCard({
                 )}
 
                 <div className="bg-blue-500/10 border border-blue-500/20 p-4 rounded-2xl mb-4">
-                    <div className="text-blue-400 text-xs font-bold uppercase mb-1">Top Insight</div>
+                    <div className="text-blue-400 text-xs font-bold uppercase mb-1">
+                        {scored ? 'Top Insight' : 'Feedback unavailable'}
+                    </div>
                     <p className="text-blue-100 text-sm leading-relaxed">{insight}</p>
                 </div>
 
@@ -248,15 +256,17 @@ export default function ScoreCard({
                 )}
 
                 <div className="flex flex-col gap-3">
-                    <button
-                        onClick={handleShare}
-                        className="w-full bg-zinc-800 text-white font-semibold py-3 rounded-2xl border border-zinc-700 hover:bg-zinc-700 transition-colors"
-                    >
-                        {shareState === 'copied' && 'Copied to clipboard ✓'}
-                        {shareState === 'shared' && 'Shared ✓'}
-                        {shareState === 'error' && 'Share unavailable'}
-                        {shareState === 'idle' && 'Share Forge Score'}
-                    </button>
+                    {scored && (
+                        <button
+                            onClick={handleShare}
+                            className="w-full bg-zinc-800 text-white font-semibold py-3 rounded-2xl border border-zinc-700 hover:bg-zinc-700 transition-colors"
+                        >
+                            {shareState === 'copied' && 'Copied to clipboard ✓'}
+                            {shareState === 'shared' && 'Shared ✓'}
+                            {shareState === 'error' && 'Share unavailable'}
+                            {shareState === 'idle' && 'Share Forge Score'}
+                        </button>
+                    )}
 
                     {onRetry && (
                         <button
