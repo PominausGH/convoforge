@@ -158,12 +158,13 @@ function SessionPage() {
                 carnegie: { error: analyzeError ?? 'analyze_unavailable' },
                 overall_forge_score: 0,
                 top_insight:
-                    'We couldn’t score this one, but the streak still counts. Try again tomorrow.',
+                    'AI feedback is temporarily unavailable, so this session has no score. Please try again later.',
                 next_session_focus: 'try_again',
+                analysis_available: false,
             };
 
         let streak: number | null = null;
-        let saveError: string | undefined = analyzeError;
+        let saveError: string | undefined;
         try {
             const saved = await createSession({
                 user_id: userId,
@@ -175,7 +176,7 @@ function SessionPage() {
             });
             streak = saved.streak_days;
         } catch (err) {
-            saveError = err instanceof Error ? err.message : saveError ?? 'Save failed';
+            saveError = err instanceof Error ? err.message : 'Save failed';
         }
 
         setSessionResult({
@@ -187,7 +188,7 @@ function SessionPage() {
             lesson_id: lessonId,
             tier,
             forge_score: effectiveFeedback.overall_forge_score,
-            analyze_ok: feedback !== null,
+            analyze_ok: effectiveFeedback.analysis_available !== false,
             save_ok: !saveError,
             transcript_length: transcript.length,
         });
@@ -456,17 +457,21 @@ function SessionPage() {
 
             {status === 'feedback' && sessionResult && (
                 <ScoreCard
-                    score={sessionResult.feedback.overall_forge_score}
+                    score={
+                        sessionResult.feedback.analysis_available === false
+                            ? null
+                            : sessionResult.feedback.overall_forge_score
+                    }
                     streak={sessionResult.streak_days}
                     tier={tier}
                     verbal={{
-                        filler_rate: sessionResult.feedback.verbal.filler_rate ?? 0,
-                        wpm: sessionResult.feedback.verbal.wpm ?? 0,
-                        hedging_count: sessionResult.feedback.verbal.hedging_count ?? 0,
+                        filler_rate: sessionResult.feedback.verbal.filler_rate,
+                        wpm: sessionResult.feedback.verbal.wpm,
+                        hedging_count: sessionResult.feedback.verbal.hedging_count,
                     }}
                     visual={{
-                        eye_contact_pct: sessionResult.feedback.visual.eye_contact_pct ?? 0,
-                        smile_frequency: sessionResult.feedback.visual.smile_frequency ?? 0,
+                        eye_contact_pct: sessionResult.feedback.visual.eye_contact_pct,
+                        smile_frequency: sessionResult.feedback.visual.smile_frequency,
                     }}
                     insight={sessionResult.feedback.top_insight}
                     story={

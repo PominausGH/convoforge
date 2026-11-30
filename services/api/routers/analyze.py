@@ -43,7 +43,7 @@ def _report_llm_failure(kind: str, exc: Exception) -> None:
     # Exception type only: parse errors can quote model output about a user's transcript.
     body = (
         f"<p>{html.escape(kind)} analysis failed with {type(exc).__name__} "
-        f"(model {html.escape(ANTHROPIC_MODEL)}). Users are getting fallback feedback. "
+        f"(model {html.escape(ANTHROPIC_MODEL)}). Affected users get no AI feedback for it. "
         "Details are in the cf_api logs.</p>"
     )
     task = asyncio.create_task(
@@ -151,6 +151,23 @@ class FeedbackResponse(BaseModel):
     top_insight: str
     next_session_focus: str
     rewrite_example: Optional[str] = None
+    analysis_available: bool = True
+
+
+def _unavailable_feedback(verbal: dict, visual: dict) -> FeedbackResponse:
+    """Measured stats only. Score 0 means "not scored" (stats averages skip it)."""
+    return FeedbackResponse(
+        verbal=verbal,
+        visual=visual,
+        carnegie={"error": "analyze_unavailable"},
+        overall_forge_score=0,
+        top_insight=(
+            "AI feedback is temporarily unavailable, so this session has no score. "
+            "Please try again later."
+        ),
+        next_session_focus="try_again",
+        analysis_available=False,
+    )
 
 
 def _mock_feedback(verbal: dict, visual: dict, tier: str, track: Optional[str] = None) -> FeedbackResponse:
@@ -238,7 +255,11 @@ async def analyze_session(data: MultimodalData):
 
     api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
     if not api_key or api_key.endswith("..."):
-        return _mock_feedback(verbal, data.visual, data.tier, data.track)
+        # Canned feedback is for local development only, never for real users.
+        if os.getenv("APP_ENV", "production") == "development":
+            return _mock_feedback(verbal, data.visual, data.tier, data.track)
+        _report_llm_failure("Setup", RuntimeError("ANTHROPIC_API_KEY is not configured"))
+        return _unavailable_feedback(verbal, data.visual)
 
     client = AsyncAnthropic(api_key=api_key)
 
@@ -258,14 +279,15 @@ async def analyze_session(data: MultimodalData):
         else:
             system_prompt = CARNEGIE_SYSTEM_PROMPT
         result = await _call_claude(client, system_prompt, result_payload)
+        # A reply without a usable score is a failure: never invent one.
+        score = int(result["overall_forge_score"])
+        carnegie_block = dict(result.get("carnegie") or {})
     except Exception as exc:
-        # Don't 502 the whole session over an LLM blip — fall back to mock so the
-        # user still gets a forge score and the front-end flow completes.
+        # Don't 502 the whole session over an LLM blip — return the measured stats
+        # without a score so the front-end flow still completes.
         kind = "Story" if is_story else "Listening" if is_listening else "Carnegie"
         _report_llm_failure(kind, exc)
-        return _mock_feedback(verbal, data.visual, data.tier, data.track)
-
-    carnegie_block = result.get("carnegie", {})
+        return _unavailable_feedback(verbal, data.visual)
 
     if data.tier == "pro" and not is_story and not is_listening:
         try:
@@ -290,7 +312,7 @@ async def analyze_session(data: MultimodalData):
         verbal=verbal,
         visual=data.visual,
         carnegie=carnegie_block,
-        overall_forge_score=int(result.get("overall_forge_score", 70)),
+        overall_forge_score=score,
         top_insight=result.get("top_insight", "Keep practicing daily."),
         next_session_focus=result.get("next_session_focus", "filler_words"),
         rewrite_example=result.get("rewrite_example") if (is_story or is_listening) else None,
