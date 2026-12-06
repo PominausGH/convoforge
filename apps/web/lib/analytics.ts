@@ -41,5 +41,6 @@ export const ANALYTICS_EVENTS = {
     listeningLabView: 'listening_lab_view',
     friendsLabView: 'friends_lab_view',
     friendChallengeComplete: 'friend_challenge_complete',
+    saveProgressPromptShown: 'save_progress_prompt_shown',
     groupFinderSearch: 'group_finder_search',
 } as const;

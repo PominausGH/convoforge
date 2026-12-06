@@ -9,6 +9,7 @@ import { ensureUser, type UserProfile } from '@/lib/api'
 import { curriculum, nextLessonFor, totalLessonsFor, type Lesson } from '@/lib/curriculum'
 import { trackEvent, ANALYTICS_EVENTS } from '@/lib/analytics'
 import ThemeToggle from '@/components/ThemeToggle'
+import SaveProgressCard from '@/components/SaveProgressCard'
 
 export default function AppDashboard() {
   const router = useRouter()
@@ -111,6 +112,10 @@ export default function AppDashboard() {
               </ul>
               <p className="text-xs mt-2 text-amber-700 dark:text-amber-300">Camera + microphone required. Nothing leaves your device.</p>
             </div>
+          )}
+
+          {profile && !profile.email_verified && completedCount > 0 && (
+            <SaveProgressCard streak={effectiveStreak} sessions={completedCount} />
           )}
 
           {profile && nextLesson && (

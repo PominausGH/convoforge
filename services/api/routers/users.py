@@ -38,6 +38,7 @@ class UserProfile(BaseModel):
     weekly_session_count: int
     weekly_session_limit: Optional[int]
     completed_module_ids: List[int]
+    email_verified: bool = False  # confirmed an email, so progress can be restored elsewhere
 
 
 async def _build_profile(user: User, db: AsyncSession) -> UserProfile:
@@ -72,6 +73,7 @@ async def _build_profile(user: User, db: AsyncSession) -> UserProfile:
         weekly_session_count=weekly_count,
         weekly_session_limit=FREE_TIER_WEEKLY_LIMIT if user.tier == "free" else None,
         completed_module_ids=completed_ids,
+        email_verified=bool(user.email_verified_at),
     )
 
 
@@ -198,3 +200,49 @@ async def redeem_tester_code(
     user.tier = "pro"
     await db.commit()
     return await _build_profile(user, db)
+
+
+_CHALLENGE_ID_RE = re.compile(r"^[a-z0-9-]{1,40}$")
+_FEELINGS = {"easier", "expected", "harder"}
+
+
+class ChallengeEntry(BaseModel):
+    done_at: str
+    feeling: Optional[str] = None
+
+
+async def _verified_user(user_id: str, db: AsyncSession) -> User:
+    _validate_uuid(user_id)
+    user = (await db.execute(select(User).where(User.user_id == user_id))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if not user.email_verified_at:
+        # Progress stays on the device until the owner confirms an email.
+        raise HTTPException(status_code=403, detail="Confirm an email to sync progress")
+    return user
+
+
+@router.get("/{user_id}/friend-challenges")
+async def get_friend_challenges(user_id: str, db: AsyncSession = Depends(get_db)):
+    user = await _verified_user(user_id, db)
+    return user.friend_challenges or {}
+
+
+@router.put("/{user_id}/friend-challenges")
+async def put_friend_challenges(
+    user_id: str, data: dict[str, ChallengeEntry], db: AsyncSession = Depends(get_db)
+):
+    user = await _verified_user(user_id, db)
+    if len(data) > 100:
+        raise HTTPException(status_code=422, detail="Too many entries")
+    clean = {}
+    for cid, entry in data.items():
+        if not _CHALLENGE_ID_RE.match(cid):
+            continue
+        clean[cid] = {
+            "done_at": entry.done_at[:40],
+            **({"feeling": entry.feeling} if entry.feeling in _FEELINGS else {}),
+        }
+    user.friend_challenges = clean
+    await db.commit()
+    return clean

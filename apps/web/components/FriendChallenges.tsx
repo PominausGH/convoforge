@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { findLesson } from '@/lib/curriculum';
 import { trackEvent, ANALYTICS_EVENTS } from '@/lib/analytics';
+import { fetchFriendChallenges, saveFriendChallenges } from '@/lib/api';
 import {
     FRIEND_CHALLENGES,
     loadChallengeProgress,
@@ -32,10 +33,37 @@ export default function FriendChallenges({ stage, isPro }: { stage: LifeStage; i
     const [askingFeeling, setAskingFeeling] = useState<string | null>(null);
     const [celebration, setCelebration] = useState<string | null>(null);
     const [showAll, setShowAll] = useState(false);
+    // Set once the server confirms this account has a verified email.
+    const [syncId, setSyncId] = useState<string | null>(null);
 
     useEffect(() => {
-        setProgress(loadChallengeProgress());
+        const local = loadChallengeProgress();
+        setProgress(local);
         setLoaded(true);
+
+        // Accounts with a confirmed email: merge with the copy saved on the server.
+        let uid: string | null = null;
+        try {
+            uid = localStorage.getItem('cf_user_id');
+        } catch {
+            /* storage unavailable */
+        }
+        if (!uid) return;
+        fetchFriendChallenges(uid)
+            .then((remote) => {
+                const merged: ChallengeProgress = { ...(remote as ChallengeProgress) };
+                for (const [id, entry] of Object.entries(local)) {
+                    const other = merged[id];
+                    if (!other || entry.done_at < other.done_at) merged[id] = entry;
+                }
+                setProgress(merged);
+                saveChallengeProgress(merged);
+                setSyncId(uid);
+                if (JSON.stringify(merged) !== JSON.stringify(remote)) {
+                    saveFriendChallenges(uid as string, merged).catch(() => undefined);
+                }
+            })
+            .catch(() => undefined); // no confirmed email, or offline: stay on this device
     }, []);
 
     useEffect(() => {
@@ -50,6 +78,7 @@ export default function FriendChallenges({ stage, isPro }: { stage: LifeStage; i
     const update = (nextProgress: ChallengeProgress) => {
         setProgress(nextProgress);
         saveChallengeProgress(nextProgress);
+        if (syncId) saveFriendChallenges(syncId, nextProgress).catch(() => undefined);
     };
 
     const complete = (challenge: FriendChallenge, feeling?: ChallengeFeeling) => {

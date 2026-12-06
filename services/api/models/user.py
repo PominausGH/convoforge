@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, String, Integer, DateTime, Text, Boolean
+from sqlalchemy import Column, String, Integer, DateTime, Text, Boolean, JSON
 from sqlalchemy.orm import DeclarativeBase
 
 class Base(DeclarativeBase):
@@ -20,3 +20,5 @@ class User(Base):
     # Set only once the owner clicks a link sent to `email`; account restore
     # ignores unverified emails.
     email_verified_at = Column(DateTime, nullable=True)
+    # Friends Lab challenge progress, synced only once the email is verified.
+    friend_challenges = Column(JSON, nullable=True)

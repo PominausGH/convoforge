@@ -9,6 +9,7 @@ export type UserProfile = {
   weekly_session_count: number
   weekly_session_limit: number | null
   completed_module_ids: number[]
+  email_verified?: boolean
 }
 
 export type SessionCreateResponse = {
@@ -158,4 +159,21 @@ export async function suggestGroups(payload: {
     throw new Error(typeof data?.detail === 'string' ? data.detail : 'Suggestions failed')
   }
   return data
+}
+
+export type ChallengeSync = Record<string, { done_at: string; feeling?: string }>
+
+/** Rejects unless the account has a confirmed email (403) — progress then stays on the device. */
+export async function fetchFriendChallenges(userId: string): Promise<ChallengeSync> {
+  const res = await fetch(`/api/users/${userId}/friend-challenges`, { cache: 'no-store' })
+  if (!res.ok) throw new Error(`sync unavailable (${res.status})`)
+  return res.json()
+}
+
+export async function saveFriendChallenges(userId: string, progress: ChallengeSync): Promise<void> {
+  await fetch(`/api/users/${userId}/friend-challenges`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(progress),
+  })
 }
