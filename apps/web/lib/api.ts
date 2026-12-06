@@ -1,3 +1,5 @@
+import type { PauseStats } from './pauses'
+
 export type UserProfile = {
   user_id: string
   tier: 'free' | 'pro'
@@ -7,6 +9,7 @@ export type UserProfile = {
   weekly_session_count: number
   weekly_session_limit: number | null
   completed_module_ids: number[]
+  email_verified?: boolean
 }
 
 export type SessionCreateResponse = {
@@ -59,6 +62,7 @@ export type FeedbackResponse = {
     hedging_count?: number
     conciseness_score?: number
     word_count?: number
+    pauses?: PauseStats | null
   }
   visual: {
     eye_contact_pct?: number
@@ -70,11 +74,15 @@ export type FeedbackResponse = {
     beats_present?: string[]
     hook_quality?: number
     energy_score?: number
+    pacing_score?: number
     accuracy_score?: number
     validation_score?: number
     paraphrase_quality?: number
     key_points_captured?: string[]
     key_points_missed?: string[]
+    warmth_score?: number
+    curiosity_score?: number
+    next_step_score?: number
   }
   overall_forge_score: number
   top_insight: string
@@ -93,6 +101,9 @@ export async function analyzeSession(payload: {
   tier: 'free' | 'pro'
   track?: string
   stimulus?: string
+  pauses?: PauseStats | null
+  practice_prompt?: string
+  success_criteria?: string[]
 }): Promise<FeedbackResponse> {
   const res = await fetch('/api/analyze-session', {
     method: 'POST',
@@ -123,4 +134,46 @@ export async function createSession(payload: {
     throw new Error(detail)
   }
   return data
+}
+
+export type GroupSuggestion = {
+  group_type: string
+  why: string
+  first_step: string
+  search_query: string
+}
+
+export async function suggestGroups(payload: {
+  user_id: string
+  area: string
+  interests: string[]
+  life_stage: 'later_life' | 'starting_out'
+}): Promise<{ suggestions: GroupSuggestion[]; encouragement?: string | null }> {
+  const res = await fetch('/api/friends/suggest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(typeof data?.detail === 'string' ? data.detail : 'Suggestions failed')
+  }
+  return data
+}
+
+export type ChallengeSync = Record<string, { done_at: string; feeling?: string }>
+
+/** Rejects unless the account has a confirmed email (403) — progress then stays on the device. */
+export async function fetchFriendChallenges(userId: string): Promise<ChallengeSync> {
+  const res = await fetch(`/api/users/${userId}/friend-challenges`, { cache: 'no-store' })
+  if (!res.ok) throw new Error(`sync unavailable (${res.status})`)
+  return res.json()
+}
+
+export async function saveFriendChallenges(userId: string, progress: ChallengeSync): Promise<void> {
+  await fetch(`/api/users/${userId}/friend-challenges`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(progress),
+  })
 }

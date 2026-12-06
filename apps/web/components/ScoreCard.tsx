@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { captureEmail } from '@/lib/api';
 import UpgradeButton from '@/components/UpgradeButton';
+import type { PauseStats } from '@/lib/pauses';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://convoforge.app';
 const SHARE_URL = `${SITE_URL}/?utm_source=share&utm_medium=social&utm_campaign=score_share`;
@@ -11,6 +12,8 @@ interface StoryFeedback {
     structure_score?: number;
     hook_quality?: number;
     energy_score?: number;
+    pacing_score?: number;
+    pauses?: PauseStats;
     beats_present?: string[];
     rewrite_example?: string;
 }
@@ -24,6 +27,13 @@ interface ListeningFeedback {
     rewrite_example?: string;
 }
 
+interface ConnectionFeedback {
+    warmth_score?: number;
+    curiosity_score?: number;
+    next_step_score?: number;
+    rewrite_example?: string;
+}
+
 interface ScoreCardProps {
     /** null when the session couldn't be scored. */
     score: number | null;
@@ -34,6 +44,7 @@ interface ScoreCardProps {
     insight: string;
     story?: StoryFeedback;
     listening?: ListeningFeedback;
+    connection?: ConnectionFeedback;
     saveError?: string;
     onClose: () => void;
     onRetry?: () => void;
@@ -48,6 +59,7 @@ export default function ScoreCard({
     insight,
     story,
     listening,
+    connection,
     saveError,
     onClose,
     onRetry,
@@ -128,7 +140,7 @@ export default function ScoreCard({
 
                 {scored && story && (
                     <div className="mb-8">
-                        <div className="grid grid-cols-3 gap-3 mb-3">
+                        <div className="grid grid-cols-2 gap-3 mb-3">
                             {story.hook_quality != null && (
                                 <Metric label="Hook" value={`${story.hook_quality}`} />
                             )}
@@ -138,7 +150,19 @@ export default function ScoreCard({
                             {story.energy_score != null && (
                                 <Metric label="Energy" value={`${story.energy_score}`} />
                             )}
+                            {story.pacing_score != null && (
+                                <Metric label="Pauses" value={`${story.pacing_score}`} />
+                            )}
                         </div>
+                        {story.pauses && (
+                            <p className="text-xs text-zinc-500 mb-3">
+                                {story.pauses.pause_count} clean{' '}
+                                {story.pauses.pause_count === 1 ? 'pause' : 'pauses'} · longest stretch without a
+                                breath: {story.pauses.longest_run_s}s
+                                {story.pauses.long_gap_count > 0 &&
+                                    ` · ${story.pauses.long_gap_count} long ${story.pauses.long_gap_count === 1 ? 'gap' : 'gaps'}`}
+                            </p>
+                        )}
                         {story.beats_present && story.beats_present.length < 5 && (
                             <p className="text-xs text-zinc-500 mb-3">
                                 Beats landed: {story.beats_present.join(', ') || 'none clearly'}
@@ -149,6 +173,30 @@ export default function ScoreCard({
                                 <div className="text-emerald-400 text-xs font-bold uppercase mb-1">Try it this way</div>
                                 <p className="text-emerald-100 text-sm leading-relaxed italic">
                                     &ldquo;{story.rewrite_example}&rdquo;
+                                </p>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {scored && connection && (
+                    <div className="mb-8">
+                        <div className="grid grid-cols-3 gap-3 mb-3">
+                            {connection.warmth_score != null && (
+                                <Metric label="Warmth" value={`${connection.warmth_score}`} />
+                            )}
+                            {connection.curiosity_score != null && (
+                                <Metric label="Curiosity" value={`${connection.curiosity_score}`} />
+                            )}
+                            {connection.next_step_score != null && (
+                                <Metric label="Next step" value={`${connection.next_step_score}`} />
+                            )}
+                        </div>
+                        {connection.rewrite_example && (
+                            <div className="bg-emerald-500/10 border border-emerald-500/20 p-4 rounded-2xl">
+                                <div className="text-emerald-400 text-xs font-bold uppercase mb-1">Try saying</div>
+                                <p className="text-emerald-100 text-sm leading-relaxed italic">
+                                    &ldquo;{connection.rewrite_example}&rdquo;
                                 </p>
                             </div>
                         )}

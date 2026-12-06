@@ -9,6 +9,7 @@ import { ensureUser, type UserProfile } from '@/lib/api'
 import { curriculum, nextLessonFor, totalLessonsFor, type Lesson } from '@/lib/curriculum'
 import { trackEvent, ANALYTICS_EVENTS } from '@/lib/analytics'
 import ThemeToggle from '@/components/ThemeToggle'
+import SaveProgressCard from '@/components/SaveProgressCard'
 
 export default function AppDashboard() {
   const router = useRouter()
@@ -113,6 +114,10 @@ export default function AppDashboard() {
             </div>
           )}
 
+          {profile && !profile.email_verified && completedCount > 0 && (
+            <SaveProgressCard streak={effectiveStreak} sessions={completedCount} />
+          )}
+
           {profile && nextLesson && (
             <div className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-sm">
               <div className="flex items-center justify-between mb-1">
@@ -186,6 +191,12 @@ export default function AppDashboard() {
                 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:underline"
               >
                 👂 Practice active listening
+              </Link>
+              <Link
+                href="/friends-lab"
+                className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:underline"
+              >
+                🤝 Join groups &amp; make friends
               </Link>
 
               {profile?.tier !== 'pro' && (

@@ -24,6 +24,7 @@ export default function SiteHeader({
                 <Link href="/curriculum" className={`hidden sm:inline ${link}`}>Curriculum</Link>
                 <Link href="/story-lab" className={`hidden lg:inline ${link}`}>Story Lab</Link>
                 <Link href="/listening-lab" className={`hidden lg:inline ${link}`}>Listening Lab</Link>
+                <Link href="/friends-lab" className={`hidden lg:inline ${link}`}>Friends Lab</Link>
                 <Link href="/blog" className={`hidden sm:inline ${link}`}>Blog</Link>
                 <ThemeToggle />
                 <Link href="/forge" className="bg-black dark:bg-white text-white dark:text-black px-4 py-2 rounded-full hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors">

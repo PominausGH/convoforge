@@ -39,4 +39,8 @@ export const ANALYTICS_EVENTS = {
     storyLabView: 'story_lab_view',
     customStoryStart: 'custom_story_start',
     listeningLabView: 'listening_lab_view',
+    friendsLabView: 'friends_lab_view',
+    friendChallengeComplete: 'friend_challenge_complete',
+    saveProgressPromptShown: 'save_progress_prompt_shown',
+    groupFinderSearch: 'group_finder_search',
 } as const;

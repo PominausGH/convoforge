@@ -166,6 +166,13 @@ async def _merge_anonymous(db: AsyncSession, current_id: str | None, target_id: 
     moved = await db.execute(
         update(Session).where(Session.user_id == current_id).values(user_id=target_id)
     )
+    if orphan.friend_challenges:
+        target = (
+            await db.execute(select(User).where(User.user_id == target_id))
+        ).scalar_one_or_none()
+        if target:
+            # The restored account's own entries win on overlap.
+            target.friend_challenges = {**orphan.friend_challenges, **(target.friend_challenges or {})}
     return moved.rowcount or 0
 
 
