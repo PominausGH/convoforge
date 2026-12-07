@@ -11,4 +11,4 @@ python-dotenv
 boto3
 anthropic
 websockets>=17.4
-sentry-sdk[fastapi,sqlalchemy]>=2.75.0
+sentry-sdk[fastapi,sqlalchemy]>=3.0.2
