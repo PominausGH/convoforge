@@ -26,6 +26,7 @@ import { trackEvent, ANALYTICS_EVENTS } from '@/lib/analytics';
 type SessionStatus = 'idle' | 'lesson' | 'practice' | 'live_coaching' | 'feedback';
 
 const PRACTICE_DURATION_MS = 90_000;
+const NO_SPEECH_WARNING_MS = 10_000;
 const LESSON_CAP_MS = 120_000;
 
 type SessionResult = {
@@ -55,6 +56,10 @@ function SessionPage() {
     const [sessionResult, setSessionResult] = useState<SessionResult | null>(null);
     const [streamError, setStreamError] = useState<string | null>(null);
     const [streamStatus, setStreamStatus] = useState<string | null>(null);
+    // True once any speech comes back from the transcription stream.
+    const [heardSpeech, setHeardSpeech] = useState(false);
+    // Set when practice has run a while with nothing heard.
+    const [silentTooLong, setSilentTooLong] = useState(false);
     const [transcriptPreview, setTranscriptPreview] = useState<string>('');
     const [groupMode, setGroupMode] = useState(false);
 
@@ -68,6 +73,7 @@ function SessionPage() {
     const pauseRef = useRef(new PauseTracker());
     const interimRef = useRef('');
     const dgRef = useRef<DeepgramSession | null>(null);
+    const streamErrorRef = useRef<string | null>(null);
     const practiceStartRef = useRef<number>(0);
 
     useEffect(() => {
@@ -134,6 +140,32 @@ function SessionPage() {
         const elapsedSeconds = (Date.now() - practiceStartRef.current) / 1000 || 90;
 
         if (!userId) return;
+
+        // Nothing reached us (mic blocked, or the voice connection failed). Don't
+        // score or save an empty session: it would use up a free session this week.
+        if (!transcript) {
+            setSessionResult({
+                feedback: {
+                    verbal: {},
+                    visual: { eye_contact_pct: visual.eye_contact_pct },
+                    carnegie: { error: 'no_audio' },
+                    overall_forge_score: 0,
+                    top_insight:
+                        "We couldn't hear you, so this practice wasn't saved and doesn't count toward your weekly sessions. Check that ConvoForge is allowed to use your microphone, then try again.",
+                    next_session_focus: 'try_again',
+                    analysis_available: false,
+                },
+                streak_days: null,
+            });
+            trackEvent(ANALYTICS_EVENTS.lessonComplete, {
+                lesson_id: lessonId,
+                tier,
+                no_audio: true,
+                stream_error: streamErrorRef.current ?? 'none',
+            });
+            setStatus('feedback');
+            return;
+        }
 
         let feedback: FeedbackResponse | null = null;
         let analyzeError: string | undefined;
@@ -245,11 +277,16 @@ function SessionPage() {
         fillerRef.current.reset();
         pauseRef.current.reset();
         interimRef.current = '';
+        streamErrorRef.current = null;
+        setHeardSpeech(false);
+        setSilentTooLong(false);
+        const silenceTimer = setTimeout(() => setSilentTooLong(true), NO_SPEECH_WARNING_MS);
         const isStory = lesson?.track === 'storytelling';
 
         let cancelled = false;
         startDeepgramStream(
             (segment, isFinal, words) => {
+                if (segment.trim()) setHeardSpeech(true);
                 if (isFinal) {
                     interimRef.current = '';
                     const state = fillerRef.current.ingest(segment);
@@ -265,7 +302,12 @@ function SessionPage() {
                     );
                 }
             },
-            (status) => setStreamStatus(status),
+            (status) => {
+                setStreamStatus(status);
+                if (status.startsWith('error') || status === 'websocket error' || status.startsWith('disconnected')) {
+                    streamErrorRef.current = status;
+                }
+            },
         )
             .then((session) => {
                 if (cancelled) {
@@ -276,11 +318,14 @@ function SessionPage() {
             })
             .catch((err) => {
                 console.error('Deepgram stream error:', err);
-                setStreamError(err instanceof Error ? err.message : 'Mic stream failed');
+                const message = err instanceof Error ? err.message : 'Mic stream failed';
+                streamErrorRef.current = message;
+                setStreamError(message);
             });
 
         return () => {
             cancelled = true;
+            clearTimeout(silenceTimer);
             dgRef.current?.stop();
             dgRef.current = null;
         };
@@ -361,6 +406,24 @@ function SessionPage() {
                     />
                 </div>
             </div>
+
+            {status === 'practice' &&
+                !heardSpeech &&
+                (streamError || silentTooLong || (streamStatus && /error|disconnected/.test(streamStatus))) && (
+                    <div
+                        role="alert"
+                        className="bg-amber-500/15 border border-amber-500/40 rounded-2xl p-4 text-sm text-amber-100 leading-relaxed"
+                    >
+                        <p className="font-bold text-amber-300 mb-1">We can&rsquo;t hear you</p>
+                        <p>
+                            {streamError || (streamStatus && /error|disconnected/.test(streamStatus))
+                                ? "Your voice isn't reaching us right now."
+                                : 'Nothing has come through yet.'}{' '}
+                            Check that ConvoForge is allowed to use your microphone. If we hear nothing, this practice
+                            won&rsquo;t be saved or count toward your weekly sessions.
+                        </p>
+                    </div>
+                )}
 
             <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 [&>*]:min-h-[240px] md:[&>*]:min-h-[400px]">
                 <Avatar status={status} groupMode={groupMode} />
@@ -528,6 +591,8 @@ function SessionPage() {
                         setNudgeMessage(null);
                         setStreamError(null);
                         setStreamStatus(null);
+                        setHeardSpeech(false);
+                        setSilentTooLong(false);
                         setTranscriptPreview('');
                         fillerRef.current.reset();
                         pauseRef.current.reset();
