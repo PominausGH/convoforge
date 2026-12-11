@@ -13,6 +13,8 @@ export default function RestoreProgress() {
     const [token, setToken] = useState<string | null>(null)
     const [verifyToken, setVerifyToken] = useState<string | null>(null)
     const [verified, setVerified] = useState(false)
+    // Opened from an emailed link: show only that link's button until they ask for the forms.
+    const [showForms, setShowForms] = useState(false)
     const [restored, setRestored] = useState(false)
     const [mergedSessions, setMergedSessions] = useState(0)
     const [saveEmail, setSaveEmail] = useState('')
@@ -169,9 +171,12 @@ export default function RestoreProgress() {
     return (
         <div className="flex flex-col gap-10">
             {verifyToken && (
-                <section className="flex flex-col gap-3">
-                    <h2 className="font-medium">Confirm your email</h2>
-                    <button onClick={confirmVerify} disabled={busy === 'verify'} className={button}>
+                <section className="flex flex-col gap-3 rounded-2xl border-2 border-black dark:border-white p-5">
+                    <h2 className="text-lg font-semibold">One more tap: confirm your email</h2>
+                    <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                        Tap the button to finish. After that you can use this email to pick up your progress on any device.
+                    </p>
+                    <button onClick={confirmVerify} disabled={busy === 'verify'} className={`${button} text-base font-semibold py-3`}>
                         {busy === 'verify' ? 'Confirming…' : 'Confirm my email'}
                     </button>
                     {msg(confirmStatus)}
@@ -179,18 +184,29 @@ export default function RestoreProgress() {
             )}
 
             {token && (
-                <section className="flex flex-col gap-3">
-                    <h2 className="font-medium">Restore your progress here</h2>
+                <section className="flex flex-col gap-3 rounded-2xl border-2 border-black dark:border-white p-5">
+                    <h2 className="text-lg font-semibold">One more tap: restore your progress</h2>
                     <p className="text-sm text-zinc-600 dark:text-zinc-400">
                         This switches this browser to your saved account. Practice you&apos;ve done here so far is added to it.
                     </p>
-                    <button onClick={confirm} disabled={busy === 'confirm'} className={button}>
+                    <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                        Opened this from your email app? Use &ldquo;Open in Safari&rdquo; or &ldquo;Open in Chrome&rdquo; first,
+                        so you stay signed in there.
+                    </p>
+                    <button onClick={confirm} disabled={busy === 'confirm'} className={`${button} text-base font-semibold py-3`}>
                         {busy === 'confirm' ? 'Restoring…' : 'Restore my progress'}
                     </button>
                     {msg(confirmStatus)}
                 </section>
             )}
 
+            {(verifyToken || token) && !showForms && (
+                <button onClick={() => setShowForms(true)} className="text-sm text-zinc-500 underline self-start">
+                    Need a new link instead?
+                </button>
+            )}
+
+            {(!(verifyToken || token) || showForms) && (<>
             <section className="flex flex-col gap-3">
                 <h2 className="font-medium">1. On the device you use now: link an email</h2>
                 <form onSubmit={save} className="flex flex-col gap-3">
@@ -212,6 +228,7 @@ export default function RestoreProgress() {
                     {msg(sendStatus)}
                 </form>
             </section>
+            </>)}
         </div>
     )
 }
